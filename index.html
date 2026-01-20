@@ -1,0 +1,829 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>LDA explorer — ARRI LDA (.tab) viewer</title>
+  <style>
+    :root{
+      --bg:#0b0f17;--card:#111827;--muted:#9ca3af;--text:#e5e7eb;--accent:#60a5fa;--ok:#34d399;--warn:#fbbf24;--bad:#f87171;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --sans: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:radial-gradient(1200px 800px at 30% 0%, #14213d 0%, var(--bg) 45%, #05070c 100%);color:var(--text);font-family:var(--sans)}
+    header{padding:24px 18px 12px;max-width:1200px;margin:0 auto}
+    h1{margin:0 0 6px;font-size:22px;letter-spacing:.2px}
+    .sub{color:var(--muted);font-size:13px;line-height:1.4}
+
+    .wrap{max-width:1200px;margin:0 auto;padding:12px 18px 40px}
+    .topbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:14px 0 16px}
+
+    .drop{
+      border:1px dashed rgba(255,255,255,.22);
+      background:rgba(17,24,39,.55);
+      border-radius:16px;
+      padding:18px;
+      display:flex;align-items:center;justify-content:space-between;gap:12px;
+      box-shadow:0 10px 30px rgba(0,0,0,.35);
+    }
+    .drop strong{display:block;font-size:14px}
+    .drop span{display:block;color:var(--muted);font-size:12px;margin-top:4px}
+    .drop .actions{display:flex;gap:10px;align-items:center}
+    .btn{
+      border:1px solid rgba(255,255,255,.18);
+      background:rgba(255,255,255,.06);
+      color:var(--text);
+      padding:9px 12px;
+      border-radius:12px;
+      cursor:pointer;
+      font-size:13px;
+      transition:transform .05s ease, background .15s ease;
+    }
+    .btn:hover{background:rgba(255,255,255,.1)}
+    .btn:active{transform:translateY(1px)}
+    .btn.primary{border-color:rgba(96,165,250,.55);background:rgba(96,165,250,.12)}
+    input[type=file]{display:none}
+
+    .toggles{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+    .toggle{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:13px}
+    .toggle input{width:16px;height:16px}
+
+    .stats{color:var(--muted);font-size:13px}
+
+    .grid{display:grid;grid-template-columns:1fr;gap:12px}
+
+    .card{
+      background:linear-gradient(180deg, rgba(17,24,39,.86) 0%, rgba(17,24,39,.62) 100%);
+      border:1px solid rgba(255,255,255,.10);
+      border-radius:18px;
+      overflow:hidden;
+      box-shadow:0 12px 36px rgba(0,0,0,.38);
+    }
+    .card .head{padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.08);display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
+    .title{display:flex;flex-direction:column;gap:4px}
+    .title .name{font-weight:650;font-size:14px}
+    .title .meta{color:var(--muted);font-size:12px}
+
+    .badges{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+    .badge{font-family:var(--mono);font-size:11px;padding:4px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.14);color:var(--muted);background:rgba(255,255,255,.04)}
+    .badge.ok{border-color:rgba(52,211,153,.4);color:var(--ok)}
+    .badge.warn{border-color:rgba(251,191,36,.4);color:var(--warn)}
+    .badge.bad{border-color:rgba(248,113,113,.45);color:var(--bad)}
+
+    .body{padding:14px 16px}
+
+    details{border:1px solid rgba(255,255,255,.08);border-radius:14px;background:rgba(255,255,255,.02);padding:10px 12px}
+    details + details{margin-top:10px}
+    summary{cursor:pointer;color:var(--text);font-weight:600;font-size:13px}
+    summary .hint{color:var(--muted);font-weight:500;margin-left:8px;font-size:12px}
+
+    .kv{display:grid;grid-template-columns:150px 1fr;gap:8px 12px;margin-top:10px}
+    .k{color:var(--muted);font-size:12px}
+    .v{font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-word}
+
+    table{width:100%;border-collapse:collapse;margin-top:10px;font-family:var(--mono)}
+    th,td{border-bottom:1px solid rgba(255,255,255,.07);padding:6px 8px;font-size:12px}
+    th{color:var(--muted);font-weight:600;text-align:left}
+    td.num{text-align:right}
+    .axisLabel{display:flex;gap:10px;align-items:center;justify-content:space-between}
+    .axisLabel .left{display:flex;flex-direction:column;gap:2px}
+    .axisLabel .left .small{color:var(--muted);font-weight:500;font-size:12px}
+    .axisLabel .right{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+
+    .chartWrap{margin-top:10px;padding:10px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:rgba(0,0,0,.18)}
+    canvas{max-height:240px}
+
+    .rowSpecial{background:rgba(251,191,36,.08)}
+    .rowSpecial td:first-child{border-left:3px solid rgba(251,191,36,.55)}
+    .monoHint{font-family:var(--mono);color:var(--muted);font-size:11px}
+
+    .footerNote{margin-top:16px;color:var(--muted);font-size:12px;line-height:1.45}
+    a{color:var(--accent);text-decoration:none}
+    a:hover{text-decoration:underline}
+
+    @media (min-width: 900px){
+      .grid{grid-template-columns:1fr 1fr}
+    }
+  </style>
+  <!-- Libraries (CDN). For 100% offline use, download them and replace the URLs. -->
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<header>
+  <h1>LDA explorer</h1>
+  <div class="sub">
+    Drag & drop a <b>.zip</b> containing <b>.tab</b> files, or drop <b>.tab</b> files directly. Everything runs locally in your browser. Toggle <b>Expert</b> to reveal clusters / markers / offsets / raw bytes.
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="drop" id="drop">
+    <div>
+      <strong>Drop your files here</strong>
+      <span>.zip, .tab (multiple files supported). Everything is processed <b>locally</b> in your browser.</span>
+    </div>
+    <div class="actions">
+      <label class="btn primary" for="file">Choose files</label>
+      <button class="btn" id="clear">Clear</button>
+      <input id="file" type="file" multiple accept=".zip,.tab,application/zip" />
+    </div>
+  </div>
+
+  <div class="topbar">
+    <div class="toggles">
+      <label class="toggle"><input type="checkbox" id="expert" /> Expert mode</label>
+      <label class="toggle"><input type="checkbox" id="graphs" checked /> Show charts</label>
+      <label class="toggle"><input type="checkbox" id="sort" checked /> Sort points by motor position</label>
+    </div>
+    <div class="stats" id="stats">No files loaded.</div>
+  </div>
+
+  <div class="grid" id="out"></div>
+
+  <div class="footerNote">
+    Notes: decoding is based on observed patterns (imperial focus: feet / feet+inches / inches + 0B XX variant = inches; iris in T-stops).<br/>
+    To support more variants (metric, zoom, etc.), extend the decoding rules.
+  </div>
+</div>
+
+<script>
+// ---------------------------
+// Utilities
+// ---------------------------
+const SIG = [0x02,0x0f,0x20];
+const $ = (id)=>document.getElementById(id);
+
+function u16be(buf, off){ return (buf[off]<<8) | buf[off+1]; }
+function hex2(n, w=2){ return n.toString(16).toUpperCase().padStart(w,'0'); }
+function hexBytes(arr){ return arr.map(b=>hex2(b)).join(' '); }
+
+function findPattern(buf, pat, start=0){
+  outer: for(let i=start;i<=buf.length-pat.length;i++){
+    for(let j=0;j<pat.length;j++) if(buf[i+j]!==pat[j]) continue outer;
+    return i;
+  }
+  return -1;
+}
+
+function extractAsciiStrings(buf){
+  const out=[];
+  let cur=[]; let start=-1;
+  for(let i=0;i<buf.length;i++){
+    const b=buf[i];
+    const ok = (b>=0x20 && b<=0x7E);
+    if(ok){
+      if(cur.length===0) start=i;
+      cur.push(b);
+    }else{
+      if(cur.length>=4){
+        const s = new TextDecoder('ascii').decode(new Uint8Array(cur));
+        if(!out.some(x=>x.s===s)) out.push({off:start,s});
+      }
+      cur=[]; start=-1;
+    }
+  }
+  if(cur.length>=4){
+    const s = new TextDecoder('ascii').decode(new Uint8Array(cur));
+    if(!out.some(x=>x.s===s)) out.push({off:start,s});
+  }
+  return out;
+}
+
+// ---------------------------
+// Ring mark decoding
+// ---------------------------
+function bcdByteToDigits(b){
+  const hi = (b>>4)&0xF, lo=b&0xF;
+  if(hi>9||lo>9) return null;
+  return ''+hi+lo;
+}
+
+/**
+ * Decode a ring value from the bytes located before 0xF7.
+ * Returns {type,label,num,unit,rawHex}
+ * - type: 'focus' | 'iris' | 'unknown'
+ * - label: human-readable label (e.g. 3'6", 22" (1'10"), 2.8)
+ * - num: numeric value for charts (focus in inches, iris in stops) or null
+ */
+function decodeRingValue(bytes){
+  const rawHex = bytes.map(b=>hex2(b)).join('');
+  if(bytes.length===0) return {type:'unknown',label:'',num:null,unit:'',rawHex};
+
+  // Iris / stops (nibble A...D)
+  // Ex: 0x2A 0x8D => 2.8 ; 0x4D => 4 ; 0x11 => 11
+  if(bytes.length===1){
+    const b=bytes[0];
+    if((b & 0x0F)===0x0D){
+      const whole=(b>>4)&0xF;
+      const label = `${whole}`;
+      return {type:'iris',label,labelNum:whole,num:whole,unit:'stop',rawHex};
+    }
+    // 11,16,22 (BCD direct)
+    const digs=bcdByteToDigits(b);
+    if(digs!==null){
+      const n=parseInt(digs,10);
+      return {type:'iris',label:`${n}`,num:n,unit:'stop',rawHex};
+    }
+  }
+  if(bytes.length===2){
+    const b0=bytes[0], b1=bytes[1];
+    if(((b0 & 0x0F)===0x0A) && ((b1 & 0x0F)===0x0D)){
+      const whole=(b0>>4)&0xF;
+      const frac=(b1>>4)&0xF;
+      const label = `${whole}.${frac}`;
+      return {type:'iris',label,num:whole + frac/10,unit:'stop',rawHex};
+    }
+  }
+
+  // Imperial focus distance: feet, feet+inches, inches.
+  // Observed patterns:
+  // - 8B => 8' (feet)
+  // - 30 BD => 30' (BCD)
+  // - 3B 6D => 3'6" (feet+inches)
+  // - 22 CD => 22" (inches)
+  // - 9C => 9" (inches < 10)
+  // - >=100 feet: 12 0B => 120' (BCD "12" + last digit in high nibble of byte2, low nibble = B)
+
+  // 1 byte: xB (feet) or xC (inches)
+  if(bytes.length===1){
+    const b=bytes[0];
+    const lo=b & 0x0F;
+    const hi=(b>>4)&0xF;
+    if(lo===0x0B){
+      // feet < 10
+      const feet=hi;
+      return {type:'focus',label:`${feet}'`,num:feet*12,unit:'in',rawHex};
+    }
+    if(lo===0x0C){
+      // inches < 10
+      const inches=hi;
+      return {type:'focus',label:`${inches}\" (${Math.floor(inches/12)}'${inches%12}\")`,num:inches,unit:'in',rawHex};
+    }
+    // BCD direct (rare ici)
+    const digs=bcdByteToDigits(b);
+    if(digs!==null){
+      const n=parseInt(digs,10);
+      return {type:'unknown',label:`${n}`,num:n,unit:'',rawHex};
+    }
+  }
+
+  // 2 bytes
+  if(bytes.length===2){
+    const [b0,b1]=bytes;
+    const lo1 = b1 & 0x0F;
+    const hi1 = (b1>>4)&0xF;
+
+
+    // Inches-only (observed variant): 0B XX => XX" (BCD), e.g. 0B 21 => 21"
+    // Tag this variant so we can highlight it in Expert mode.
+    if(b0===0x0B){
+      const digs=bcdByteToDigits(b1);
+      if(digs!==null){
+        const inches=parseInt(digs,10);
+        return {type:'focus',label:`${inches}\" (${Math.floor(inches/12)}'${inches%12}\")`,num:inches,unit:'in',rawHex,variant:'inch_b_prefix'};
+      }
+    }
+    // feet+inches: xB yD
+    if(((b0 & 0x0F)===0x0B) && ((b1 & 0x0F)===0x0D)){
+      const feet=(b0>>4)&0xF;
+      const inches=hi1;
+      const total = feet*12 + inches;
+      return {type:'focus',label:`${feet}'${inches}\"`,num:total,unit:'in',rawHex};
+    }
+
+    // inches-only >=10: XX CD (b0 is BCD, b1 = CD)
+    if(b1===0xCD){
+      const digs=bcdByteToDigits(b0);
+      if(digs!==null){
+        const inches=parseInt(digs,10);
+        return {type:'focus',label:`${inches}\" (${Math.floor(inches/12)}'${inches%12}\")`,num:inches,unit:'in',rawHex};
+      }
+    }
+
+    // whole feet 10..99: XX BD (b0 is BCD)
+    if(b1===0xBD){
+      const digs=bcdByteToDigits(b0);
+      if(digs!==null){
+        const feet=parseInt(digs,10);
+        return {type:'focus',label:`${feet}'`,num:feet*12,unit:'in',rawHex};
+      }
+    }
+
+    // feet >= 100: 12 0B => 120'
+    if(lo1===0x0B){
+      const digs=bcdByteToDigits(b0);
+      if(digs!==null && hi1<=9){
+        const feet = parseInt(digs + String(hi1), 10);
+        return {type:'focus',label:`${feet}'`,num:feet*12,unit:'in',rawHex};
+      }
+    }
+
+    // fallback
+    return {type:'unknown',label:`0x${rawHex}`,num:null,unit:'',rawHex};
+  }
+
+  // 3+ bytes: keep raw (possible extension)
+  return {type:'unknown',label:`0x${rawHex}`,num:null,unit:'',rawHex};
+}
+
+// ---------------------------
+// Parsing des axes
+// ---------------------------
+function parseRecords(buf, startOff, maxValueLen=4){
+  let p=startOff;
+  const records=[];
+  const hist={};
+
+  while(p < buf.length){
+    if(buf[p]===0xF0){
+      if(p+2<buf.length){
+        const endKey=u16be(buf,p+1);
+        return {records, termOff:p, endKey, hist, error:null};
+      }
+      return {records, termOff:p, endKey:null, hist, error:`EOF after F0 at 0x${p.toString(16)}`};
+    }
+
+    // trouver F7 dans 1..maxValueLen
+    let f7At=-1; let vlen=-1;
+    for(let k=1;k<=maxValueLen;k++){
+      if(p+k<buf.length && buf[p+k]===0xF7){ f7At=p+k; vlen=k; break; }
+    }
+    if(f7At<0) return {records, termOff:p, endKey:null, hist, error:`F7 not found near 0x${p.toString(16)}`};
+    if(f7At+2>=buf.length) return {records, termOff:f7At, endKey:null, hist, error:`EOF after F7 at 0x${f7At.toString(16)}`};
+
+    const valueBytes = buf.slice(p, f7At);
+    const motor = u16be(buf, f7At+1);
+
+    hist[valueBytes.length]=(hist[valueBytes.length]||0)+1;
+    const ring = decodeRingValue(valueBytes);
+    records.push({off:p, valueBytes:[...valueBytes], motor, ring});
+
+    p=f7At+3;
+  }
+  return {records, termOff:p, endKey:null, hist, error:'EOF pendant parsing'};
+}
+
+function parseFileBytes(fileName, buf){
+  const warnings=[]; const errors=[];
+  const size=buf.length;
+  const ascii = extractAsciiStrings(buf);
+
+  const sigOff = findPattern(buf, SIG, 0);
+  if(sigOff<0){
+    errors.push("Signature 02 0F 20 absente");
+    return {fileName,size,sigOff:null,ascii,cluster:null,markers:[],axes:[],warnings,errors};
+  }
+
+  // Focus header heuristic (observed)
+  const u16a = u16be(buf, sigOff+3);
+  const u16b = u16be(buf, sigOff+5);
+  const has0081 = (buf[sigOff+7]===0x00 && buf[sigOff+8]===0x81);
+  const flag = buf[sigOff+9];
+  const hasF0 = buf[sigOff+10]===0xF0;
+  const u16_after_f0 = u16be(buf, sigOff+11);
+  const hasF9 = buf[sigOff+13]===0xF9;
+  const infinityMotor = u16be(buf, sigOff+14); // IMPORTANT: marque infinity
+
+  if(!has0081) warnings.push(`Expected 00 81 at 0x${(sigOff+7).toString(16)}`);
+  if(!hasF0) warnings.push(`Expected F0 at 0x${(sigOff+10).toString(16)}`);
+  if(!hasF9) warnings.push(`Expected F9 at 0x${(sigOff+13).toString(16)}`);
+
+  // cluster detection
+  let cluster=null;
+  if(flag===0x80 && u16_after_f0===0x0034) cluster={id:1,flag,u16:u16_after_f0};
+  else if(flag===0x00 && u16_after_f0===0x0069) cluster={id:2,flag,u16:u16_after_f0};
+  else cluster={id:0,flag,u16:u16_after_f0};
+
+  // Parse axis0 records after header
+  const recStart = sigOff+16;
+  const r0 = parseRecords(buf, recStart);
+  if(r0.error) warnings.push(`Axis0: ${r0.error}`);
+
+  // Add the infinity point at the very beginning (special marker)
+  // Infinity mark: keep label "∞" and num=null (does not affect charts)
+  const infPoint = {off:sigOff+14, valueBytes:[], motor:infinityMotor, ring:{type:'focus',label:'∞',num:null,unit:'',rawHex:''}, special:'infinity'};
+  const axis0Records = [infPoint, ...r0.records];
+
+  const axis0Motors = axis0Records.map(x=>x.motor);
+  const axis0Min = Math.min(...axis0Motors);
+  const axis0Max = Math.max(...axis0Motors);
+
+  // Motor end-stops: u16a/u16b (order varies). Keep raw + sorted bounds.
+  const endStops = {a:u16a,b:u16b,sorted:[Math.min(u16a,u16b), Math.max(u16a,u16b)]};
+
+  const axes=[{
+    idx:0,
+    kindGuess:'AXE 0',
+    headerOff:sigOff,
+    flag,
+    u16_after_f0,
+    endStops,
+    infinityMotor,
+    records: axis0Records,
+    termOff:r0.termOff,
+    endKey:r0.endKey,
+    motorMin:axis0Min,
+    motorMax:axis0Max,
+    hist:r0.hist,
+  }];
+
+  // Recherche des axes suivants via motif "anchor repeating" + marker 36/37
+  const markers=[];
+  for(let i=r0.termOff+3;i<buf.length-8;i++){
+    // marker : ?? ?? 00..00 (padding) (36|37) 03 0F 02
+    if((buf[i]===0x36 || buf[i]===0x37) && buf[i+1]===0x03 && buf[i+2]===0x0F && buf[i+3]===0x02){
+      // walk backwards to find the preamble: U16 + zero padding
+      let p=i-1;
+      // count contiguous zero bytes before i
+      let zeros=0;
+      while(p>=0 && buf[p]===0x00){ zeros++; p--; }
+      // si on a au moins 1 octet avant, prendre 2 bytes comme u16
+      const u16pre = (p>=1) ? u16be(buf,p-1) : null;
+      const preStart = (p>=1) ? (p-1) : (i-zeros);
+      const preBytes = buf.slice(preStart, i);
+      markers.push({off:i, marker:buf[i], preambleOff:preStart, preambleBytes:[...preBytes], u16pre});
+    }
+  }
+
+  // Parse axes with repeating anchor pattern: KEY(U16) ANCHOR(U16) 00 81 FLAG F0 ANCHOR(U16) [F9 U16]? records ... F0 ENDKEY(U16)
+  let scan = r0.termOff+3;
+  let axisIdx=1;
+  while(scan < buf.length-12){
+    const i=scan;
+    if(i>=2 && buf[i+2]===0x00 && buf[i+3]===0x81 && buf[i+5]===0xF0 && buf[i]===buf[i+6] && buf[i+1]===buf[i+7]){
+      const key=u16be(buf,i-2);
+      const anchor=u16be(buf,i);
+      const fl=buf[i+4];
+      let p=i+8;
+      let f9=null;
+      if(buf[p]===0xF9 && p+2<buf.length){
+        f9=u16be(buf,p+1);
+        p+=3;
+      }
+      const rr=parseRecords(buf,p);
+      if(!rr.error && rr.endKey!=null){
+        const motors=rr.records.map(x=>x.motor);
+        const motorMin = motors.length? Math.min(...motors):null;
+        const motorMax = motors.length? Math.max(...motors):null;
+        // guess axis type by ring types
+        const types = new Set(rr.records.map(r=>r.ring.type));
+        let kind='AXE';
+        if(types.has('iris') && !types.has('focus')) kind='Iris';
+        else if(types.has('focus') && !types.has('iris')) kind='Focus/Distance';
+        else kind='Mixte';
+
+        axes.push({
+          idx:axisIdx++,
+          kindGuess:kind,
+          headerOff:i-2,
+          key,anchor,flag:fl,f9,
+          records: rr.records,
+          termOff: rr.termOff,
+          endKey: rr.endKey,
+          motorMin, motorMax,
+          hist: rr.hist,
+        });
+        scan = rr.termOff + 3;
+        continue;
+      }
+    }
+    scan++;
+  }
+
+  return {fileName,size,sigOff,ascii,cluster,markers,axes,warnings,errors};
+}
+
+// ---------------------------
+// Rendu UI
+// ---------------------------
+const state={items:[], charts:[]};
+
+function clearCharts(){
+  for(const c of state.charts){ try{c.destroy();}catch{} }
+  state.charts=[];
+}
+
+function humanLensName(parsed){
+  // Try to pick a meaningful lens string from ASCII metadata
+  const pick = parsed.ascii.find(x=>/Cooke|Leica|Zeiss|Summicron|Panchro|Angenieux|ARRI/i.test(x.s));
+  if(pick) return pick.s;
+  // sinon la plus longue
+  const longest = parsed.ascii.slice().sort((a,b)=>b.s.length-a.s.length)[0];
+  return longest?longest.s:parsed.fileName;
+}
+
+function render(){
+  clearCharts();
+  const out=$('out');
+  out.innerHTML='';
+
+  const expert=$('expert').checked;
+  const graphs=$('graphs').checked;
+  const sort=$('sort').checked;
+
+  $('stats').textContent = state.items.length
+    ? `${state.items.length} file(s) parsed.`
+    : 'No files loaded.';
+
+  for(const parsed of state.items){
+    const lens = humanLensName(parsed);
+    const card=document.createElement('div');
+    card.className='card';
+
+    const badges=[];
+    if(parsed.errors.length) badges.push(`<span class="badge bad">${parsed.errors.length} erreur(s)</span>`);
+    if(parsed.warnings.length) badges.push(`<span class="badge warn">${parsed.warnings.length} avertissement(s)</span>`);
+
+    const cl = parsed.cluster;
+    if(cl){
+      const lab = cl.id===1?`cluster1 (flag=0x${hex2(cl.flag)}, u16=0x${hex2(cl.u16,4)})`
+              : cl.id===2?`cluster2 (flag=0x${hex2(cl.flag)}, u16=0x${hex2(cl.u16,4)})`
+              : `cluster? (flag=0x${hex2(cl.flag)}, u16=0x${hex2(cl.u16,4)})`;
+      badges.push(`<span class="badge ${cl.id? 'ok':''}">${lab}</span>`);
+    }
+
+    const mk = parsed.markers?.length ? parsed.markers.map(m=>m.marker===0x36?'36':'37') : [];
+    if(expert && mk.length){
+      badges.push(`<span class="badge">marker(s): ${mk.join(', ')}</span>`);
+    }
+
+    card.innerHTML = `
+      <div class="head">
+        <div class="title">
+          <div class="name">${escapeHtml(lens)}</div>
+          <div class="meta">${escapeHtml(parsed.fileName)} • ${parsed.size} bytes • axes: ${parsed.axes.length}</div>
+        </div>
+        <div class="badges">${badges.join('')}</div>
+      </div>
+      <div class="body"></div>
+    `;
+
+    const body=card.querySelector('.body');
+
+    // Metadata block (always)
+    const metaDet=document.createElement('details');
+    metaDet.open=true;
+    metaDet.innerHTML = `
+      <summary>Metadata <span class="hint">(detected strings + basic info)</span></summary>
+      <div class="kv">
+        <div class="k">Signature</div><div class="v">${parsed.sigOff!=null?`0x${parsed.sigOff.toString(16)}`:'absente'}</div>
+        <div class="k">Strings (snippets)</div><div class="v">${parsed.ascii.slice(0,8).map(s=>`[0x${s.off.toString(16)}] ${s.s}`).join('\n') || '(none)'}${parsed.ascii.length>8?'\n…':''}</div>
+      </div>
+    `;
+    body.appendChild(metaDet);
+
+    // Axes
+    for(const ax of parsed.axes){
+      const det=document.createElement('details');
+      det.open = ax.idx===0;
+
+      const kind = ax.kindGuess || `AXE ${ax.idx}`;
+      const motorMin=ax.motorMin!=null?ax.motorMin:'?';
+      const motorMax=ax.motorMax!=null?ax.motorMax:'?';
+
+      // Prepare rows
+      let recs=ax.records.slice();
+      if(sort){
+        // keep ∞ at the top if present
+        const inf = recs.filter(r=>r.special==='infinity');
+        const rest = recs.filter(r=>r.special!=='infinity').sort((a,b)=>a.motor-b.motor);
+        recs = [...inf, ...rest];
+      }
+
+      // Pretty table: ring label -> motor position
+      const rowsPretty = recs.map(r=>{
+        const mark = r.ring?.label ?? '';
+        const cls = (r.ring?.variant==='inch_b_prefix' && expert) ? 'rowSpecial' : '';
+        return `<tr class="${cls}"><td>${escapeHtml(mark)}</td><td class="num">${r.motor}</td><td class="num">0x${hex2(r.motor,4)}</td></tr>`;
+      }).join('');
+
+      // Expert table: includes raw bytes
+      const rowsExpert = recs.map(r=>{
+        const vb = r.valueBytes || [];
+        const ring = r.ring || {label:'',rawHex:''};
+        const cls = (ring.variant==='inch_b_prefix') ? 'rowSpecial' : '';
+        return `<tr class="${cls}">
+          <td>${escapeHtml(ring.label)}</td>
+          <td class="num">${r.motor}</td>
+          <td class="num">0x${hex2(r.motor,4)}</td>
+          <td>${escapeHtml(vb.length?hexBytes(vb):'(header)')}</td>
+          <td>${escapeHtml(ring.rawHex?('0x'+ring.rawHex):'')}</td>
+        </tr>`;
+      }).join('');
+
+      const headerBits = [];
+      if(ax.endStops){
+        headerBits.push(`endstops: a=${ax.endStops.a} (0x${hex2(ax.endStops.a,4)}), b=${ax.endStops.b} (0x${hex2(ax.endStops.b,4)})`);
+      }
+      if(ax.infinityMotor!=null){
+        headerBits.push(`∞ motor=${ax.infinityMotor} (0x${hex2(ax.infinityMotor,4)})`);
+      }
+      if(ax.key!=null) headerBits.push(`key=0x${hex2(ax.key,4)} anchor=0x${hex2(ax.anchor,4)}`);
+      if(ax.f9!=null) headerBits.push(`F9=0x${hex2(ax.f9,4)}`);
+      if(ax.u16_after_f0!=null) headerBits.push(`u16_after_f0=0x${hex2(ax.u16_after_f0,4)} flag=0x${hex2(ax.flag)}`);
+
+      det.innerHTML = `
+        <summary>
+          <span class="axisLabel">
+            <span class="left">
+              <span>${escapeHtml(kind)} <span class="hint">(${recs.length} point(s))</span></span>
+              <span class="small">Motor min/max : ${motorMin} / ${motorMax}</span>
+            </span>
+            <span class="right">
+              ${expert?`<span class="badge">off=0x${(ax.headerOff??0).toString(16)}</span>`:''}
+              ${ax.endKey!=null?`<span class="badge">F0 end=0x${hex2(ax.endKey,4)}</span>`:''}
+            </span>
+          </span>
+        </summary>
+        ${expert?`
+          <div class="kv">
+            <div class="k">Infos axe</div><div class="v">${escapeHtml(headerBits.join(' | ') || '(n/a)')}</div>
+            <div class="k">Histogramme longueur valeur</div><div class="v">${escapeHtml(JSON.stringify(ax.hist||{},null,0))}</div>
+          </div>
+        `:''}
+        <table>
+          <thead>
+            <tr>
+              <th>Ring mark</th>
+              <th class="num">Motor</th>
+              <th class="num">Hex</th>
+              ${expert?`<th>Raw (avant F7)</th><th>Raw (hex)</th>`:''}
+            </tr>
+          </thead>
+          <tbody>
+            ${expert?rowsExpert:rowsPretty}
+          </tbody>
+        </table>
+        <div class="chartHost"></div>
+      `;
+
+      body.appendChild(det);
+
+      // Charts
+      if(graphs){
+        const host = det.querySelector('.chartHost');
+        const pts = recs
+          .filter(r=>r.ring && typeof r.ring.num==='number' && !Number.isNaN(r.ring.num))
+          .map(r=>({x:r.motor, y:r.ring.num, label:r.ring.label}))
+          .sort((a,b)=>a.x-b.x);
+        if(pts.length>=2){
+          const wrap=document.createElement('div');
+          wrap.className='chartWrap';
+          wrap.innerHTML = `<canvas></canvas>`;
+          host.appendChild(wrap);
+          const ctx = wrap.querySelector('canvas');
+
+          const yLabel = guessYLabel(ax, pts);
+
+          const chart = new Chart(ctx, {
+            type:'scatter',
+            data:{
+              datasets:[{
+                label: yLabel,
+                data: pts,
+                borderWidth:2,
+                pointRadius:3,
+                pointHoverRadius:5,
+                showLine:true,
+                tension:0.15
+              }]
+            },
+            options:{
+              responsive:true,
+              maintainAspectRatio:false,
+              plugins:{
+                legend:{display:true, labels:{color:'rgba(229,231,235,.85)'}},
+                tooltip:{
+                  callbacks:{
+                    label:(ctx)=>{
+                      const p=ctx.raw;
+                      return `motor ${p.x}  →  ${p.label}`;
+                    }
+                  }
+                }
+              },
+              scales:{
+                x:{type:'linear',title:{display:true,text:'Motor position (U16)',color:'rgba(156,163,175,.9)'}, ticks:{color:'rgba(156,163,175,.9)'}},
+                y:{title:{display:true,text:yLabel,color:'rgba(156,163,175,.9)'}, ticks:{color:'rgba(156,163,175,.9)'}}
+              }
+            }
+          });
+          state.charts.push(chart);
+        }
+      }
+    }
+
+    // Expert: marker details
+    if(expert && parsed.markers?.length){
+      const det=document.createElement('details');
+      det.innerHTML = `
+        <summary>Markers <span class="hint">(36/37 03 0F 02 + preamble)</span></summary>
+        <table>
+          <thead><tr><th>Offset</th><th>Marker</th><th>Preamble (hex)</th><th>U16 preamble</th></tr></thead>
+          <tbody>
+            ${parsed.markers.slice(0,50).map(m=>`<tr>
+              <td class="num">0x${m.off.toString(16)}</td>
+              <td>${m.marker===0x36?'36':'37'}</td>
+              <td>${escapeHtml(hexBytes(m.preambleBytes))}</td>
+              <td class="num">${m.u16pre!=null?`0x${hex2(m.u16pre,4)}`:''}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      `;
+      body.appendChild(det);
+    }
+
+    // Issues
+    if(parsed.errors.length || parsed.warnings.length){
+      const det=document.createElement('details');
+      det.innerHTML = `
+        <summary>Messages <span class="hint">(erreurs / avertissements)</span></summary>
+        <div class="kv">
+          <div class="k">Erreurs</div><div class="v">${escapeHtml(parsed.errors.join('\n')||'(none)')}</div>
+          <div class="k">Avertissements</div><div class="v">${escapeHtml(parsed.warnings.join('\n')||'(aucun)')}</div>
+        </div>
+      `;
+      body.appendChild(det);
+    }
+
+    out.appendChild(card);
+  }
+}
+
+function guessYLabel(ax, pts){
+  // Heuristic: if most labels contain ' or " then treat the axis as focus distance (inches)
+  const sample = pts.slice(0,10).map(p=>p.label);
+  const hasImperial = sample.some(s=>s.includes("'") || s.includes('"'));
+  if(hasImperial) return "Distance (inches)";
+  return "Valeur";
+}
+
+function escapeHtml(s){
+  return String(s)
+    .replaceAll('&','&amp;')
+    .replaceAll('<','&lt;')
+    .replaceAll('>','&gt;')
+    .replaceAll('"','&quot;')
+    .replaceAll("'",'&#039;');
+}
+
+// ---------------------------
+// File loading
+// ---------------------------
+async function handleFiles(fileList){
+  const files=[...fileList];
+  const parsed=[];
+
+  for(const f of files){
+    const lower=f.name.toLowerCase();
+    if(lower.endsWith('.zip')){
+      const ab = await f.arrayBuffer();
+      const zip = await JSZip.loadAsync(ab);
+      const entries = Object.values(zip.files).filter(zf=>!zf.dir && zf.name.toLowerCase().endsWith('.tab'));
+      for(const e of entries){
+        const buf = new Uint8Array(await e.async('uint8array'));
+        parsed.push(parseFileBytes(e.name.split('/').pop(), buf));
+      }
+    }else if(lower.endsWith('.tab')){
+      const buf=new Uint8Array(await f.arrayBuffer());
+      parsed.push(parseFileBytes(f.name, buf));
+    }
+  }
+
+  state.items = state.items.concat(parsed);
+  render();
+}
+
+// drag/drop
+$('drop').addEventListener('dragover', (e)=>{ e.preventDefault(); $('drop').style.borderColor='rgba(96,165,250,.65)'; });
+$('drop').addEventListener('dragleave', ()=>{ $('drop').style.borderColor='rgba(255,255,255,.22)'; });
+$('drop').addEventListener('drop', async (e)=>{
+  e.preventDefault();
+  $('drop').style.borderColor='rgba(255,255,255,.22)';
+  if(e.dataTransfer?.files?.length) await handleFiles(e.dataTransfer.files);
+});
+
+// file input
+$('file').addEventListener('change', async (e)=>{
+  const fl=e.target.files;
+  if(fl?.length) await handleFiles(fl);
+  $('file').value='';
+});
+
+// toggles
+$('expert').addEventListener('change', render);
+$('graphs').addEventListener('change', render);
+$('sort').addEventListener('change', render);
+
+$('clear').addEventListener('click', ()=>{
+  clearCharts();
+  state.items=[];
+  render();
+});
+
+render();
+</script>
+</body>
+</html>
